@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Busca pueblos, municipios y ciudades de España.">
+  <title>España · Buscador de pueblos y ciudades</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div class="brand">ESPAÑA<span>.</span></div>
+    <div class="top-note">Descubre cada rincón</div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="eyebrow">Un país · Miles de destinos</div>
+      <h1>Encuentra tu próximo lugar.</h1>
+      <p class="intro">Busca pueblos, municipios y ciudades de cualquier rincón de España. Escribe un nombre y descubre dónde está.</p>
+    </section>
+
+    <section aria-label="Buscador de localidades">
+      <form class="search-panel" id="searchForm">
+        <input id="query" type="search" placeholder="Ej. Talavera de la Reina, Albarracín, Sevilla..." autocomplete="off" aria-label="Nombre del pueblo o ciudad">
+        <button id="searchButton" type="submit">Buscar lugar</button>
+      </form>
+      <p class="hint">Prueba con el nombre de una localidad. Necesitas conexión a internet para buscar.</p>
+    </section>
+
+    <section class="results-wrap" aria-live="polite">
+      <div class="results-head">
+        <h2 id="resultsTitle">Explora España</h2>
+        <span id="status">Escribe una localidad para comenzar</span>
+      </div>
+      <div class="results" id="results">
+        <div class="empty">Desde grandes ciudades hasta pequeños pueblos: utiliza el buscador para encontrar una localidad.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Buscador de localidades de España · Los resultados geográficos se consultan mediante OpenStreetMap (Nominatim).
+  </footer>
+
+  <script>
+    const form = document.getElementById('searchForm');
+    const input = document.getElementById('query');
+    const button = document.getElementById('searchButton');
+    const results = document.getElementById('results');
+    const status = document.getElementById('status');
+    const title = document.getElementById('resultsTitle');
+
+    function showMessage(message) {
+      results.innerHTML = '';
+      const box = document.createElement('div');
+      box.className = 'empty';
+      box.textContent = message;
+      results.appendChild(box);
+    }
+
+    function getPlaceType(item) {
+      const type = item.type || item.addresstype || '';
+      const names = {
+        city: 'Ciudad', town: 'Municipio', village: 'Pueblo',
+        hamlet: 'Aldea', municipality: 'Municipio',
+        suburb: 'Barrio', neighbourhood: 'Zona'
+      };
+      return names[type] || 'Localidad';
+    }
+
+    function getLocation(item) {
+      const a = item.address || {};
+      const parts = [a.state, a.province, a.municipality].filter(Boolean);
+      return [...new Set(parts)].join(' · ') || 'España';
+    }
+
+    function renderPlaces(items) {
+      results.innerHTML = '';
+      if (!items.length) {
+        showMessage('No se han encontrado resultados. Comprueba el nombre o prueba a escribirlo de otra forma.');
+        return;
+      }
+
+      items.forEach(item => {
+        const card = document.createElement('article');
+        card.className = 'place';
+
+        const info = document.createElement('div');
+        const name = document.createElement('div');
+        name.className = 'place-name';
+        name.textContent = item.name || item.display_name.split(',')[0];
+
+        const detail = document.createElement('div');
+        detail.className = 'place-detail';
+        detail.textContent = getPlaceType(item) + ' · ' + getLocation(item);
+
+        info.append(name, detail);
+
+        const link = document.createElement('a');
+        link.className = 'map-link';
+        link.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(item.lat + ',' + item.lon);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Ver mapa ↗';
+
+        card.append(info, link);
+        results.appendChild(card);
+      });
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const query = input.value.trim();
+
+      if (query.length < 2) {
+        status.textContent = 'Escribe al menos 2 caracteres';
+        input.focus();
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = 'Buscando…';
+      status.textContent = 'Consultando localidades…';
+      title.textContent = 'Resultados de búsqueda';
+      showMessage('Buscando lugares en España…');
+
+      try {
+        const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=es&dedupe=1&limit=20&q=' + encodeURIComponent(query);
+        const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        if (!response.ok) throw new Error('Servicio no disponible');
+        const data = await response.json();
+
+        const places = data.filter(item => {
+          const a = item.address || {};
+          return (a.country_code || '').toLowerCase() === 'es';
+        });
+
+        renderPlaces(places);
+        status.textContent = places.length + (places.length === 1 ? ' resultado' : ' resultados');
+      } catch (error) {
+        showMessage('No se ha podido realizar la búsqueda ahora. Comprueba tu conexión e inténtalo de nuevo dentro de unos segundos.');
+        status.textContent = 'Error de conexión';
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Buscar lugar';
+      }
+    });
+  </script>
+</body>
+</html>
