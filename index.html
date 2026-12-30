@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Busca pueblos, municipios y ciudades de España.">
+  <title>España · Buscador de pueblos y ciudades</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div class="brand">ESPAÑA<span>.</span></div>
+    <div class="top-note">Descubre cada rincón</div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="eyebrow">Un país · Miles de destinos</div>
+      <h1>Encuentra tu próximo lugar.</h1>
+      <p class="intro">Busca pueblos, municipios y ciudades de cualquier rincón de España. Escribe un nombre y descubre dónde está.</p>
+    </section>
+
+    <section aria-label="Buscador de localidades">
+      <form class="search-panel" id="searchForm">
+        <input id="query" type="search" placeholder="Ej. Talavera de la Reina, Albarracín, Sevilla..." autocomplete="off" aria-label="Nombre del pueblo o ciudad">
+        <button id="searchButton" type="submit">Buscar lugar</button>
+      </form>
+      <p class="hint">Prueba con el nombre de una localidad. Necesitas conexión a internet para buscar.</p>
+    </section>
+
+    <section class="results-wrap" aria-live="polite">
+      <div class="results-head">
+        <h2 id="resultsTitle">Explora España</h2>
+        <span id="status">Escribe una localidad para comenzar</span>
+      </div>
+      <div class="results" id="results">
+        <div class="empty">Desde grandes ciudades hasta pequeños pueblos: utiliza el buscador para encontrar una localidad.</div>
+      </div>
+      <section class="sights-section" id="sightsSection" hidden aria-live="polite">
+        <div class="sights-heading">
+          <div>
+            <div class="eyebrow">Descubre el destino</div>
+            <h2 id="sightsTitle">Qué ver y visitar</h2>
+          </div>
+          <span id="sightsStatus"></span>
+        </div>
+        <div class="sights-grid" id="sightsResults"></div>
+        <p class="sights-note">Lugares y puntos de interés registrados en OpenStreetMap. Puede que no aparezcan todos los atractivos de la localidad.</p>
+      </section>
+    </section>
+  </main>
+
+  <footer>
+    Buscador de localidades de España · Los resultados geográficos se consultan mediante OpenStreetMap (Nominatim).
+  </footer>
+
+  <script>
+    const form = document.getElementById('searchForm');
+    const input = document.getElementById('query');
+    const button = document.getElementById('searchButton');
+    const results = document.getElementById('results');
+    const status = document.getElementById('status');
+    const title = document.getElementById('resultsTitle');
+    const sightsSection = document.getElementById('sightsSection');
+    const sightsTitle = document.getElementById('sightsTitle');
+    const sightsStatus = document.getElementById('sightsStatus');
+    const sightsResults = document.getElementById('sightsResults');
+
+    function showMessage(message) {
+      results.innerHTML = '';
+      const box = document.createElement('div');
+      box.className = 'empty';
+      box.textContent = message;
+      results.appendChild(box);
+    }
+
+    function getPlaceType(item) {
+      const type = item.type || item.addresstype || '';
+      const names = {
+        city: 'Ciudad', town: 'Municipio', village: 'Pueblo',
+        hamlet: 'Aldea', municipality: 'Municipio',
+        suburb: 'Barrio', neighbourhood: 'Zona'
+      };
+      return names[type] || 'Localidad';
+    }
+
+    function getLocation(item) {
+      const a = item.address || {};
+      const parts = [a.state, a.province, a.municipality].filter(Boolean);
+      return [...new Set(parts)].join(' · ') || 'España';
+    }
+
+    function getItemName(item) {
+      return item.name || (item.display_name || 'Lugar de interés').split(',')[0];
+    }
+
+    function renderPlaces(items) {
+      results.innerHTML = '';
+      sightsSection.hidden = true;
+
+      if (!items.length) {
+        showMessage('No se han encontrado resultados. Comprueba el nombre o prueba a escribirlo de otra forma.');
+        return;
+      }
+
+      items.forEach(item => {
+        const card = document.createElement('article');
+        card.className = 'place';
+
+        const info = document.createElement('div');
+        info.className = 'place-info';
+
+        const name = document.createElement('div');
+        name.className = 'place-name';
+        name.textContent = getItemName(item);
+
+        const detail = document.createElement('div');
+        detail.className = 'place-detail';
+        detail.textContent = getPlaceType(item) + ' · ' + getLocation(item);
+
+        info.append(name, detail);
+
+        const actions = document.createElement('div');
+        actions.className = 'place-actions';
+
+        const explore = document.createElement('button');
+        explore.className = 'explore-button';
+        explore.type = 'button';
+        explore.textContent = 'Qué ver aquí';
+        explore.addEventListener('click', () => loadSights(item, explore));
+
+        const link = document.createElement('a');
+        link.className = 'map-link';
+        link.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(item.lat + ',' + item.lon);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Mapa ↗';
+
+        actions.append(explore, link);
+        card.append(info, actions);
+        results.appendChild(card);
+      });
+    }
+
+    function classifySight(tags) {
+      if (tags.tourism === 'museum') return 'Museo';
+      if (tags.tourism === 'viewpoint') return 'Mirador';
+      if (tags.tourism === 'attraction') return 'Atracción turística';
+      if (tags.historic === 'castle') return 'Castillo';
+      if (tags.historic === 'monument' || tags.historic === 'memorial') return 'Monumento';
+      if (tags.historic) return 'Lugar histórico';
+      if (tags.leisure === 'park' || tags.leisure === 'garden') return 'Parque o jardín';
+      if (tags.amenity === 'place_of_worship') return 'Edificio religioso';
+      if (tags.tourism === 'artwork') return 'Obra de arte';
+      return 'Lugar de interés';
+    }
+
+    function makeSightCard(place, centerLat, centerLon) {
+      const tags = place.tags || {};
+      const name = tags.name || tags['name:es'] || tags.official_name || 'Lugar de interés sin nombre';
+      const card = document.createElement('article');
+      card.className = 'sight-card';
+
+      const kind = document.createElement('span');
+      kind.className = 'sight-kind';
+      kind.textContent = classifySight(tags);
+
+      const heading = document.createElement('h3');
+      heading.textContent = name;
+
+      const description = document.createElement('p');
+      description.className = 'sight-description';
+      description.textContent = tags.description || tags.wikipedia || tags['heritage:operator'] || 'Punto de interés registrado en el mapa.';
+
+      const lat = place.lat ?? (place.center && place.center.lat) ?? centerLat;
+      const lon = place.lon ?? (place.center && place.center.lon) ?? centerLon;
+      const map = document.createElement('a');
+      map.className = 'sight-map-link';
+      map.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lat + ',' + lon);
+      map.target = '_blank';
+      map.rel = 'noopener noreferrer';
+      map.textContent = 'Ver ubicación ↗';
+
+      card.append(kind, heading, description, map);
+      return card;
+    }
+
+    async function loadSights(place, trigger) {
+      sightsSection.hidden = false;
+      sightsTitle.textContent = 'Qué ver en ' + getItemName(place);
+      sightsStatus.textContent = 'Buscando lugares de interés…';
+      sightsResults.innerHTML = '<div class="empty">Estamos buscando monumentos, museos, parques y otros lugares que visitar.</div>';
+      if (trigger) {
+        trigger.disabled = true;
+        trigger.textContent = 'Buscando…';
+      }
+
+      try {
+        const lat = Number(place.lat);
+        const lon = Number(place.lon);
+        const query = `
+          [out:json][timeout:25];
+          (
+            node(around:8000,${lat},${lon})["tourism"~"^(attraction|museum|viewpoint|artwork)$"]["name"];
+            way(around:8000,${lat},${lon})["tourism"~"^(attraction|museum|viewpoint|artwork)$"]["name"];
+            relation(around:8000,${lat},${lon})["tourism"~"^(attraction|museum|viewpoint|artwork)$"]["name"];
+            node(around:8000,${lat},${lon})["historic"]["name"];
+            way(around:8000,${lat},${lon})["historic"]["name"];
+            relation(around:8000,${lat},${lon})["historic"]["name"];
+            node(around:8000,${lat},${lon})["leisure"~"^(park|garden)$"]["name"];
+            way(around:8000,${lat},${lon})["leisure"~"^(park|garden)$"]["name"];
+            relation(around:8000,${lat},${lon})["leisure"~"^(park|garden)$"]["name"];
+            node(around:8000,${lat},${lon})["amenity"="place_of_worship"]["name"];
+            way(around:8000,${lat},${lon})["amenity"="place_of_worship"]["name"];
+          );
+          out center tags;
+        `;
+
+        const response = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: 'data=' + encodeURIComponent(query)
+        });
+        if (!response.ok) throw new Error('Servicio de lugares no disponible');
+
+        const data = await response.json();
+        const seen = new Set();
+        const places = (data.elements || [])
+          .filter(item => item.tags && (item.tags.name || item.tags['name:es']))
+          .filter(item => {
+            const key = (item.tags.name || item.tags['name:es']).toLowerCase();
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+          .slice(0, 18);
+
+        sightsResults.innerHTML = '';
+        if (!places.length) {
+          sightsResults.innerHTML = '<div class="empty">No hemos encontrado puntos de interés registrados cerca de esta localidad. Prueba a buscar su nombre en Google Maps o consulta la oficina de turismo local.</div>';
+        } else {
+          places.forEach(item => sightsResults.appendChild(makeSightCard(item, lat, lon)));
+        }
+        sightsStatus.textContent = places.length
+          ? places.length + (places.length === 1 ? ' lugar encontrado' : ' lugares encontrados')
+          : 'Sin resultados';
+        sightsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (error) {
+        sightsStatus.textContent = 'No se pudo completar la búsqueda';
+        sightsResults.innerHTML = '<div class="empty">El servicio de mapas no responde en este momento. Inténtalo de nuevo más tarde.</div>';
+      } finally {
+        if (trigger) {
+          trigger.disabled = false;
+          trigger.textContent = 'Qué ver aquí';
+        }
+      }
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const query = input.value.trim();
+
+      if (query.length < 2) {
+        status.textContent = 'Escribe al menos 2 caracteres';
+        input.focus();
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = 'Buscando…';
+      status.textContent = 'Consultando localidades…';
+      title.textContent = 'Resultados de búsqueda';
+      sightsSection.hidden = true;
+      showMessage('Buscando lugares en España…');
+
+      try {
+        const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=es&dedupe=1&limit=20&q=' + encodeURIComponent(query);
+        const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        if (!response.ok) throw new Error('Servicio no disponible');
+        const data = await response.json();
+
+        const places = data.filter(item => {
+          const a = item.address || {};
+          return (a.country_code || '').toLowerCase() === 'es';
+        });
+
+        renderPlaces(places);
+        status.textContent = places.length + (places.length === 1 ? ' resultado' : ' resultados');
+      } catch (error) {
+        showMessage('No se ha podido realizar la búsqueda ahora. Comprueba tu conexión e inténtalo de nuevo dentro de unos segundos.');
+        status.textContent = 'Error de conexión';
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Buscar lugar';
+      }
+    });
+  </script>
+</body>
+</html>
